@@ -4,7 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeDocument } from '../scripts/analyze_doc.mjs';
-import { verifyEdit } from '../scripts/verify_edit.mjs';
+import {
+  verifyEdit,
+  computeDiffHunks,
+  formatComparisonMarkdown,
+  formatUnifiedDiff,
+} from '../scripts/verify_edit.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
@@ -193,4 +198,25 @@ test('14. [Edge Cases] Handles empty input, UTF-8 BOM frontmatter, and catches d
   const verify = verifyEdit(withCode, droppedCode);
   assert.equal(verify.passed, false);
   assert.ok(verify.errors.some((e) => e.code === 'MISSING_FACT_OR_CODE'));
+});
+
+test('15. [Comparison Output] Formats hunk-by-hunk original vs edited markdown and unified diff cleanly', () => {
+  const orig = fixture('01_ai_draft_proposal.md');
+  const edited = fixture('08_edited_good_proposal.md');
+  const report = verifyEdit(orig, edited, { mode: 'light', profile: 'business-doc' });
+
+  const hunks = computeDiffHunks(orig, edited);
+  assert.ok(hunks.length >= 2, 'Expected multiple diff hunks between draft and polished doc');
+
+  const md = formatComparisonMarkdown(orig, edited, report);
+  assert.ok(md.includes('## 원본 vs 수정본 비교'));
+  assert.ok(md.includes('**원본**'));
+  assert.ok(md.includes('**수정본**'));
+  assert.ok(md.includes('*(삭제)*'), 'Expected deleted shell outro/intro to be marked as deleted');
+
+  const diff = formatUnifiedDiff(orig, edited);
+  assert.ok(diff.includes('- ') && diff.includes('+ '));
+
+  const unchangedMd = formatComparisonMarkdown(orig, orig, verifyEdit(orig, orig));
+  assert.ok(unchangedMd.includes('변경된 내용이 없습니다.'));
 });

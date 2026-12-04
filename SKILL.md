@@ -43,12 +43,14 @@ Consult [rewrite-patterns.md](./references/rewrite-patterns.md) when rewriting f
 4. **Mechanical Symmetry** (4+ consecutive `- **키워드**: 설명` bullets in non-spec prose): Break monotony selectively by converting one group into compact prose or a table—do **not** alter API specs, checklists, or parameter lists.
 5. **Register Mixing**: Align outlier sentences to the document's dominant register while leaving quoted dialogue untouched.
 
-### Step 3: Verify Post-Edit Invariants
-After producing the edited file, run the automated post-edit verifier:
+### Step 3: Verify Post-Edit Invariants & Build Comparison
+Keep the original text intact until verification succeeds (when editing a file on disk, write to a temporary file or compare in memory before overwriting). Run the post-edit verifier with `--format markdown` to both check invariants and generate a hunk-by-hunk original-vs-edited comparison:
 
 ```bash
-node ./scripts/verify_edit.mjs <original-file.md> <edited-file.md> [--mode light|balanced|deep]
+node ./scripts/verify_edit.mjs <original-file.md> <edited-file.md> [--mode light|balanced|deep] --format markdown
 ```
+
+(Use `--format diff` for a compact unified `-`/`+` diff, or `--format json` for raw metrics.)
 
 Fix any reported failure before presenting the result:
 * `MISSING_FACT_OR_CODE`: Restore dropped numbers, versions, or code tokens.
@@ -56,8 +58,9 @@ Fix any reported failure before presenting the result:
 * `TAG_SPAM`: Reduce `[확인 필요]` markers to `<= 5`.
 * `REPLACEMENT_TIC_SPIKE`: Vary wording so a replacement word does not create a new AI tic.
 
-### Step 4: Present Output Concisely
-Provide:
-1. **진단 요약** (3줄 이내: 문서 프로필, 감지된 주요 신호, 건드리지 않은 영역)
-2. **수정 내용 (Diff 또는 수정본)**
-3. **검증 결과** (`verify_edit.mjs` 통과 여부 + 남은 `[확인 필요]` 항목이 있다면 최대 3~5개 목록)
+### Step 4: Present Side-by-Side Comparison First
+Always let the user immediately inspect what changed without hunting through the whole document:
+1. **진단 및 검증 요약** (문서 프로필, 경고 변화, 모달리티 보존율, `verify_edit.mjs` PASS 여부)
+2. **원본 vs 수정본 비교** (변경된 구간마다 `원본`과 `수정본`을 바로 대조해 출력; 삭제된 문장은 `*(삭제)*`로 표기)
+3. **최종 수정본** (원본과 비교한 뒤 바로 복사/적용할 수 있는 전체 본문, 단 `status: "pass"`로 수정이 없으면 생략)
+4. **남은 `[확인 필요]` 항목** (있을 경우 최대 3~5개 목록)

@@ -249,23 +249,189 @@ export function verifyEdit(originalText, editedText, options = {}) {
   };
 }
 
+/**
+ * Compute minimal line-level diff hunks using LCS (zero external dependencies).
+ */
+export function computeDiffHunks(originalText, editedText) {
+  const a = originalText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n');
+  const b = editedText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').split('\n');
+  const m = a.length;
+  const n = b.length;
+
+  // DP table for LCS lengths
+  const dp = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  // Backtrack edit operations
+  const ops = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      ops.push({ type: 'equal', origLine: i + 1, editLine: j + 1, text: a[i] });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      ops.push({ type: 'del', origLine: i + 1, text: a[i] });
+      i++;
+    } else {
+      ops.push({ type: 'add', editLine: j + 1, text: b[j] });
+      j++;
+    }
+  }
+  while (i < m) {
+    ops.push({ type: 'del', origLine: i + 1, text: a[i] });
+    i++;
+  }
+  while (j < n) {
+    ops.push({ type: 'add', editLine: j + 1, text: b[j] });
+    j++;
+  }
+
+  // Group contiguous non-equal operations into hunks
+  const hunks = [];
+  let cur = null;
+  for (const op of ops) {
+    if (op.type === 'equal') {
+      if (cur) {
+        hunks.push(cur);
+        cur = null;
+      }
+      continue;
+    }
+    if (!cur) {
+      cur = { origStart: null, origEnd: null, editStart: null, editEnd: null, removed: [], added: [] };
+    }
+    if (op.type === 'del') {
+      if (cur.origStart === null) cur.origStart = op.origLine;
+      cur.origEnd = op.origLine;
+      cur.removed.push(op.text);
+    } else {
+      if (cur.editStart === null) cur.editStart = op.editLine;
+      cur.editEnd = op.editLine;
+      cur.added.push(op.text);
+    }
+  }
+  if (cur) hunks.push(cur);
+
+  // Drop pure blank-line-only noise hunks
+  return hunks.filter((h) => {
+    const rem = h.removed.join('').trim();
+    const add = h.added.join('').trim();
+    return rem.length > 0 || add.length > 0;
+  });
+}
+
+export function formatComparisonMarkdown(originalText, editedText, report) {
+  const hunks = computeDiffHunks(originalText, editedText);
+  const lines = [];
+  const s = report.summary;
+
+  lines.push('## 원본 vs 수정본 비교');
+  lines.push('');
+  lines.push(
+    `- 검증 결과: **${report.passed ? 'PASS' : 'FAIL'}** (${report.mode} 모드)` +
+      ` | 경고 ${s.originalWarnings} → ${s.editedWarnings}` +
+      ` | 상투어 ${s.originalClicheHits} → ${s.editedClicheHits}` +
+      ` | 모달리티 보존율 ${Math.round(s.modalityRetention * 100)}%` +
+      ` | [확인 필요] ${s.verifyTagCount}개`
+  );
+
+  if (report.errors.length > 0) {
+    lines.push('');
+    lines.push('### 검증 오류');
+    for (const err of report.errors) {
+      lines.push(`- \`${err.code}\`: ${err.message}`);
+    }
+  }
+
+  lines.push('');
+  if (hunks.length === 0) {
+    lines.push('변경된 내용이 없습니다.');
+    return lines.join('\n');
+  }
+
+  hunks.forEach((h, idx) => {
+    const loc =
+      h.origStart !== null
+        ? h.origStart === h.origEnd
+          ? `L${h.origStart}`
+          : `L${h.origStart}~L${h.origEnd}`
+        : `추가 L${h.editStart}`;
+    lines.push(`### 변경 ${idx + 1} (${loc})`);
+
+    const removedBody = h.removed.filter((l) => l.trim().length > 0);
+    const addedBody = h.added.filter((l) => l.trim().length > 0);
+
+    if (removedBody.length > 0) {
+      lines.push('- **원본**:');
+      for (const r of removedBody) lines.push(`  > ${r}`);
+    } else {
+      lines.push('- **원본**: *(없음)*');
+    }
+
+    if (addedBody.length > 0) {
+      lines.push('- **수정본**:');
+      for (const a of addedBody) lines.push(`  > ${a}`);
+    } else {
+      lines.push('- **수정본**: *(삭제)*');
+    }
+    lines.push('');
+  });
+
+  return lines.join('\n').trimEnd();
+}
+
+export function formatUnifiedDiff(originalText, editedText) {
+  const hunks = computeDiffHunks(originalText, editedText);
+  if (hunks.length === 0) return 'No changes.';
+
+  const out = [];
+  for (const h of hunks) {
+    const loc =
+      h.origStart !== null
+        ? `@@ -${h.origStart},${h.removed.length} +${h.editStart ?? 0},${h.added.length} @@`
+        : `@@ +${h.editStart},${h.added.length} @@`;
+    out.push(loc);
+    for (const r of h.removed) out.push(`- ${r}`);
+    for (const a of h.added) out.push(`+ ${a}`);
+  }
+  return out.join('\n');
+}
+
 // CLI entrypoint
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const args = process.argv.slice(2);
-  const positional = args.filter((a, idx) => !a.startsWith('--') && args[idx - 1] !== '--mode' && args[idx - 1] !== '--profile');
-  if (positional.length < 2) {
-    console.error('Usage: node scripts/verify_edit.mjs <original.md> <edited.md> [--mode light|balanced|deep]');
-    process.exit(1);
+  const valueFlags = new Set(['--mode', '--profile', '--format']);
+  const positional = args.filter((a, idx) => !a.startsWith('--') && !valueFlags.has(args[idx - 1]));
+  if (positional.length < 2 || args.includes('--help') || args.includes('-h')) {
+    console.error(
+      'Usage: node scripts/verify_edit.mjs <original.md> <edited.md> [--mode light|balanced|deep] [--format json|markdown|diff]'
+    );
+    process.exit(positional.length >= 2 ? 0 : 1);
   }
   const modeIdx = args.indexOf('--mode');
   const mode = modeIdx !== -1 ? args[modeIdx + 1] : 'light';
   const profileIdx = args.indexOf('--profile');
   const profile = profileIdx !== -1 ? args[profileIdx + 1] : 'auto';
+  const formatIdx = args.indexOf('--format');
+  const format = formatIdx !== -1 ? args[formatIdx + 1] : 'json';
 
   const orig = fs.readFileSync(positional[0], 'utf8');
   const edit = fs.readFileSync(positional[1], 'utf8');
   const result = verifyEdit(orig, edit, { mode, profile });
-  console.log(JSON.stringify(result, null, 2));
+
+  if (format === 'markdown') {
+    console.log(formatComparisonMarkdown(orig, edit, result));
+  } else if (format === 'diff') {
+    console.log(formatUnifiedDiff(orig, edit));
+  } else {
+    console.log(JSON.stringify(result, null, 2));
+  }
   process.exit(result.passed ? 0 : 2);
 }

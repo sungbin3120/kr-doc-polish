@@ -19,8 +19,11 @@ node scripts/analyze_doc.mjs path/to/doc.md
 # 프로필 직접 지정 (tech-spec | business-doc | tech-blog | general)
 node scripts/analyze_doc.mjs --profile tech-blog path/to/post.md
 
-# 수정본 검증 (팩트, 코드, 조건 표현 누락 및 치환어 반복 체크)
-node scripts/verify_edit.mjs original.md edited.md --mode light
+# 수정본 검증 + 변경 구간별 원본 vs 수정본 비교 출력
+node scripts/verify_edit.mjs original.md edited.md --mode light --format markdown
+
+# Git 스타일 라인 diff만 보고 싶을 때
+node scripts/verify_edit.mjs original.md edited.md --format diff
 
 # 전체 테스트 실행
 npm test
@@ -32,7 +35,7 @@ npm test
 
 먼저 `scripts/analyze_doc.mjs`가 문서를 읽어 문제가 뭉쳐 있는 위치만 JSON으로 뽑아냅니다. 한두 번 자연스럽게 쓴 표현이나 코드 블록, 표, 인용문, API 파라미터 목록, 짧은 개조식 메모는 건드리지 않습니다.
 
-에이전트가 `SKILL.md` 규칙에 따라 문서를 다듬고 나면, `scripts/verify_edit.mjs`가 원문과 수정본을 비교합니다. 숫자나 코드가 빠졌는지, `"발생할 수 있다"` 같은 유보 표현이 단정문으로 바뀌었는지, `[확인 필요]` 태그가 5개를 넘었는지, 특정 치환어가 갑자기 늘어나지는 않았는지 확인합니다.
+에이전트가 `SKILL.md` 규칙에 따라 문서를 다듬고 나면, `scripts/verify_edit.mjs`가 원문과 수정본을 비교합니다. 숫자나 코드가 빠졌는지, `"발생할 수 있다"` 같은 유보 표현이 단정문으로 바뀌었는지, `[확인 필요]` 태그가 5개를 넘었는지, 특정 치환어가 갑자기 늘어나지는 않았는지 확인한 뒤, 변경된 구간마다 원본과 수정본을 나란히 비교할 수 있는 리포트를 함께 출력합니다.
 
 ## 검사 항목
 
