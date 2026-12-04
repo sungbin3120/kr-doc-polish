@@ -8,7 +8,37 @@ AI가 작성한 한국어 문서(기획서, 기술 블로그, 보고서, README 
 
 ### 에이전트 스킬로 추가
 
-이 저장소를 프로젝트의 `.agents/skills/kr-doc-polish/` (또는 사용 중인 에이전트의 전역 스킬 폴더)에 복사하면 됩니다. `SKILL.md` 형식을 지원하는 Antigravity, Codex, Claude Code 등에서 인식합니다.
+프로젝트 루트에서 사용 중인 에이전트의 스킬 폴더로 바로 클론하면 됩니다.
+
+```bash
+# Antigravity / Codex / Agent Skills 표준 경로
+git clone https://github.com/sungbin3120/kr-doc-polish.git .agents/skills/kr-doc-polish
+
+# Claude Code 경로
+git clone https://github.com/sungbin3120/kr-doc-polish.git .claude/skills/kr-doc-polish
+```
+
+### 실행 결과 예시
+
+`verify_edit.mjs --format markdown`을 돌리면 수정된 구간만 추려서 원본과 바로 대조해 줍니다.
+
+```markdown
+## 원본 vs 수정본 비교
+
+- 검증 결과: **PASS** (light 모드) | 경고 5 → 0 | 상투어 18 → 0 | 모달리티 보존율 85% | [확인 필요] 2개
+
+### 변경 1 (L5~L6)
+- **원본**:
+  > 오늘날 빠르게 변화하는 소프트웨어 개발 환경에서 안정적인 응답 속도를 확보하는 것은 매우 중요합니다.
+  > 먼저 현재 서비스의 조회 병목 현상을 살펴보겠습니다.
+- **수정본**: *(삭제)*
+
+### 변경 3 (L13~L14)
+- **원본**:
+  > `Redis` 캐싱(TTL 6시간)을 통해 시스템의 전반적인 성능을 효과적으로 향상시키고 사용자에게 다양한 혁신적인 경험을 제공할 수 있도록 돕습니다.
+- **수정본**:
+  > `Redis` 캐싱(TTL 6시간)을 적용하면 반복 조회 시 외부 API 호출을 줄여 응답 지연을 낮출 수 있습니다. `[확인 필요: 목표 p95 응답 시간 및 캐시 적중률 기준]`
+```
 
 ### 스크립트만 직접 실행하기
 
